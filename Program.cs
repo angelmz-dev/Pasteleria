@@ -1,29 +1,26 @@
-using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using Pasteleria.Data;
 using Pasteleria.Interfaces;
+using Pasteleria.Middlewares;
 using Pasteleria.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Add services to the container.
-
 builder.Services.AddControllers();
-// Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen(c => //Le enseñamos a swagger a comprobar tokens, es decir, utilizar autenticación 
+builder.Services.AddSwaggerGen(c =>
 {
-    // Le decimos a Swagger que vamos a usar Tokens Bearer (JWT)
     c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
     {
-        Description = "Escribe 'Bearer' [espacio] y luego tu token JWT. Ejemplo: 'Bearer eyJhbG...'",
+        Description = "Pega tu token JWT (sin el prefijo 'Bearer').",
         Name = "Authorization",
         In = ParameterLocation.Header,
-        Type = SecuritySchemeType.ApiKey,
-        Scheme = "Bearer"
+        Type = SecuritySchemeType.Http,
+        Scheme = "bearer",
+        BearerFormat = "JWT"
     });
 
     c.AddSecurityRequirement(new OpenApiSecurityRequirement
@@ -37,29 +34,39 @@ builder.Services.AddSwaggerGen(c => //Le enseñamos a swagger a comprobar tokens,
                     Id = "Bearer"
                 }
             },
-            new string[] {}
+            Array.Empty<string>()
         }
     });
 });
 
-builder.Services.AddCors(opciones => //CORS (CROSS ORIGIN RESOURCE SHARING) es una medida de seguridad de los navegadores para evitar peticiones de un puerto distinto al de la pagina
+var allowedOrigins = builder.Configuration
+    .GetSection("Cors:AllowedOrigins")
+    .Get<string[]>();
+
+if (allowedOrigins == null || allowedOrigins.Length == 0)
 {
-    opciones.AddPolicy("PermitirReact", app =>
+    allowedOrigins = new[] { "http://localhost:5173", "https://localhost:5173" };
+}
+
+builder.Services.AddCors(opciones =>
+{
+    opciones.AddPolicy("PermitirReact", policy =>
     {
-        app.AllowAnyOrigin() //Cuaalquierorigen permite que cualquier página web se conecte 
-        .AllowAnyHeader() //Permite cualquier tipo de dato
-        .AllowAnyMethod(); //Permite cualquier método (GET, POST, PUT, DELETE)
+        policy.WithOrigins(allowedOrigins)
+            .AllowAnyHeader()
+            .AllowAnyMethod();
     });
 });
 
-builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme) //JWT Se utiliza para asignar credenciales a cada cliente
+var jwtKeyBytes = TokenService.ObtenerClaveFirmadoBytes(builder.Configuration);
+
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(opciones =>
     {
         opciones.TokenValidationParameters = new TokenValidationParameters
         {
             ValidateIssuerSigningKey = true,
-            // Le decimos de dónde sacar la llave secreta que pusimos en el appsettings
-            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(builder.Configuration["Jwt:Key"])),
+            IssuerSigningKey = new SymmetricSecurityKey(jwtKeyBytes),
             ValidateIssuer = false,
             ValidateAudience = false
         };
@@ -67,15 +74,18 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme) //JWT
 
 builder.Services.AddDbContext<PasteleriaContext>(opciones =>
 {
-    opciones.UseSqlServer(builder.Configuration.GetConnectionString("ConexionPasteleria")); //"ConexionPasteleria es la variable de entorno de appsettings.json
+    opciones.UseSqlServer(builder.Configuration.GetConnectionString("ConexionPasteleria"));
 });
 
-// Registrar el servicio en el contenedor de Inyección de Dependencias
+// Registro de servicios de dominio e infraestructura en DI
 builder.Services.AddScoped<IPostreService, PostreService>();
+builder.Services.AddScoped<ICategoriaService, CategoriaService>();
+builder.Services.AddScoped<ITokenService, TokenService>();
 
 var app = builder.Build();
 
-// Configure the HTTP request pipeline.
+app.UseMiddleware<ExceptionMiddleware>();
+
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
@@ -84,13 +94,13 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
-app.UseCors("PermitirReact"); //Añadir/Cambiar Cors es un paso importante para poder conectar puertos distintos, es decir,
-//conectar nuestro Backend(ASP.NET) con nuestro Frontend(React)
+app.UseCors("PermitirReact");
 
-app.UseAuthentication(); //Valida la credencial de JWT
+app.UseAuthentication();
 
 app.UseAuthorization();
 
 app.MapControllers();
 
 app.Run();
+

@@ -1,6 +1,18 @@
 @Pasteleria_HostAddress = http://localhost:5269
 
-GET {{Pasteleria_HostAddress}}/weatherforecast/
+### Catálogo público de postres
+GET {{Pasteleria_HostAddress}}/api/postres
 Accept: application/json
 
-###
+### Catálogo público de categorías
+GET {{Pasteleria_HostAddress}}/api/categorias
+Accept: application/json
+
+### Login de usuario
+POST {{Pasteleria_HostAddress}}/api/usuarios/login
+Content-Type: application/json
+
+{
+  "correo": "admin@deliciasdeany.com",
+  "contrasena": "TuPasswordSeguro123!"
+}
