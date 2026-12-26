@@ -1,15 +1,16 @@
-﻿using Microsoft.AspNetCore.Authorization;
+﻿using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Pasteleria.Data;
+using Pasteleria.DTOs;
 using Pasteleria.Models;
-using System.Security.Claims;
 
 namespace Pasteleria.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
-    [Authorize] // 🔒 LA BARRERA: Si no hay token JWT válido, el código se detiene aquí.
+    [Authorize]
     public class VentasController : ControllerBase
     {
         private readonly PasteleriaContext _context;
@@ -22,32 +23,59 @@ namespace Pasteleria.Controllers
         [HttpPost("pagar")]
         public async Task<IActionResult> ProcesarPago([FromBody] List<ItemCarritoDTO> carritoCliente)
         {
-            // 1. CLÁUSULA DE GUARDA: Validamos que no nos manden un carrito vacío
             if (carritoCliente == null || carritoCliente.Count == 0)
             {
-                return BadRequest("El carrito está vacío.");
+                return BadRequest(new { mensaje = "El carrito está vacío." });
             }
 
-            // 2. IDENTIFICAR AL USUARIO: Extraemos el correo del token JWT del usuario que está comprando
-            var correoUsuario = User.FindFirst(ClaimTypes.Email)?.Value ?? User.FindFirst(ClaimTypes.Name)?.Value;
+            foreach (var item in carritoCliente)
+            {
+                if (item.Cantidad <= 0)
+                {
+                    return BadRequest(new { mensaje = $"La cantidad para el postre con ID {item.IdPostre} debe ser mayor a 0." });
+                }
+            }
 
-            var usuario = await _context.Usuarios.FirstOrDefaultAsync(u => u.Correo == correoUsuario);
-            if (usuario == null) return Unauthorized("Usuario no encontrado.");
+            Usuarios? usuario = null;
+            var idUsuarioClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (int.TryParse(idUsuarioClaim, out int idUsuario))
+            {
+                usuario = await _context.Usuarios.FindAsync(idUsuario);
+            }
 
-            // 3. LA REGLA DE ORO: Recalcular el total confiando SOLO en la Base de Datos
+            if (usuario == null)
+            {
+                var correoUsuario = User.FindFirst(ClaimTypes.Email)?.Value ?? User.FindFirst(ClaimTypes.Name)?.Value;
+                if (!string.IsNullOrWhiteSpace(correoUsuario))
+                {
+                    var correoNormalizado = correoUsuario.Trim().ToLowerInvariant();
+                    usuario = await _context.Usuarios.FirstOrDefaultAsync(u => u.Correo.ToLower() == correoNormalizado);
+                }
+            }
+
+            if (usuario == null)
+            {
+                return Unauthorized(new { mensaje = "Usuario no encontrado." });
+            }
+
+            var idsPostres = carritoCliente.Select(i => i.IdPostre).Distinct().ToList();
+            var postresDb = await _context.Postres
+                .AsNoTracking()
+                .Where(p => idsPostres.Contains(p.IdPostre))
+                .ToDictionaryAsync(p => p.IdPostre);
+
             decimal totalReal = 0;
             var detallesNuevos = new List<Detalles>();
 
             foreach (var item in carritoCliente)
             {
-                // Buscamos el postre real en la BD
-                var postreDb = await _context.Postres.FindAsync(item.IdPostre);
-                if (postreDb == null) return NotFound($"El postre con ID {item.IdPostre} ya no existe.");
+                if (!postresDb.TryGetValue(item.IdPostre, out var postreDb))
+                {
+                    return NotFound(new { mensaje = $"El postre con ID {item.IdPostre} ya no existe." });
+                }
 
-                // Sumamos al total usando el precio de la BD, NO el que podría venir alterado de React
                 totalReal += postreDb.PrecioActual * item.Cantidad;
 
-                // Preparamos la línea del detalle (aún no tiene IdVenta porque no la hemos creado)
                 detallesNuevos.Add(new Detalles
                 {
                     IdPostre = postreDb.IdPostre,
@@ -56,29 +84,24 @@ namespace Pasteleria.Controllers
                 });
             }
 
-            // 4. CREAR LA CABECERA DE LA VENTA (El Ticket)
+            // Persistimos cabecera y detalles en una única operación atómica mediante la propiedad de navegación
             var nuevaVenta = new Ventas
             {
                 IdUsuario = usuario.IdUsuario,
                 FechaVenta = DateTime.Now,
-                Total = totalReal
+                Total = totalReal,
+                Detalles = detallesNuevos
             };
 
-            // Guardamos la Venta en la BD para que SQL Server le asigne un ID automáticamente
             _context.Ventas.Add(nuevaVenta);
             await _context.SaveChangesAsync();
 
-            // 5. ASIGNAR EL ID DE LA VENTA A LOS DETALLES Y GUARDARLOS
-            foreach (var detalle in detallesNuevos)
+            return Ok(new
             {
-                detalle.IdVenta = nuevaVenta.IdVenta; // Ahora sí sabemos de qué ticket son
-            }
-
-            _context.DetallesVentas.AddRange(detallesNuevos);
-            await _context.SaveChangesAsync(); // Guardamos todos los detalles de golpe
-
-            // 6. ÉXITO
-            return Ok(new { mensaje = "Pago procesado con éxito", totalCobrado = totalReal, idTicket = nuevaVenta.IdVenta });
+                mensaje = "Pago procesado con éxito",
+                totalCobrado = totalReal,
+                idTicket = nuevaVenta.IdVenta
+            });
         }
     }
 }

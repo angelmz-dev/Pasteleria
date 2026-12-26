@@ -1,44 +1,80 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using Pasteleria.Data;
+using Pasteleria.DTOs;
+using Pasteleria.Interfaces;
 using Pasteleria.Models;
+
 namespace Pasteleria.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
     public class PostresController : ControllerBase
     {
-        private readonly PasteleriaContext _context;
+        private readonly IPostreService _postreService;
 
-        public PostresController(PasteleriaContext context)
+        public PostresController(IPostreService postreService)
         {
-            _context = context;
+            _postreService = postreService;
         }
 
-        [HttpGet] //Controlador decorado 
-        public async Task<ActionResult<IEnumerable<Postres>>> GetPostres()
+        [HttpGet]
+        [AllowAnonymous]
+        public async Task<ActionResult<IEnumerable<PostreResponseDTO>>> GetPostres()
         {
-            var postres = await _context.Postres.Include( p => p.Categorias).ToListAsync();
+            var postres = await _postreService.ObtenerTodosAsync();
             return Ok(postres);
         }
 
-        [Authorize] //Protección para evitar que el usuario cree un postre falso
-        [HttpPost] //Más decoraciones para el PostresController
-        public async Task<ActionResult<Postres>> PostPostre(Postres nuevoPostre)
+        [HttpGet("{id:int}")]
+        [AllowAnonymous]
+        public async Task<ActionResult<PostreResponseDTO>> GetPostrePorId(int id)
         {
-            // Verificamos si la categoría que nos enviaron realmente existe en SQL Server
-            var categoriaExiste = await _context.Categorias.FindAsync(nuevoPostre.IdCategoria);
-
-            if (categoriaExiste == null)
+            var postre = await _postreService.ObtenerPorIdAsync(id);
+            if (postre == null)
             {
-                return BadRequest("Error: La categoría ingresada no existe.");
+                return NotFound(new { mensaje = $"No se encontró el postre con ID {id}." });
             }
 
-            _context.Postres.Add(nuevoPostre);
-            await _context.SaveChangesAsync();
+            return Ok(postre);
+        }
 
-            return Ok(nuevoPostre);
+        [Authorize(Roles = Roles.Admin)]
+        [HttpPost]
+        public async Task<ActionResult<PostreResponseDTO>> PostPostre([FromBody] PostreRequestDTO nuevoPostre)
+        {
+            var resultado = await _postreService.CrearAsync(nuevoPostre);
+            if (!resultado.Exito)
+            {
+                return StatusCode(resultado.StatusCode, new { mensaje = resultado.Error });
+            }
+
+            return CreatedAtAction(nameof(GetPostrePorId), new { id = resultado.Data!.Id }, resultado.Data);
+        }
+
+        [Authorize(Roles = Roles.Admin)]
+        [HttpPut("{id:int}")]
+        public async Task<ActionResult<PostreResponseDTO>> PutPostre(int id, [FromBody] PostreRequestDTO postreActualizado)
+        {
+            var resultado = await _postreService.ActualizarAsync(id, postreActualizado);
+            if (!resultado.Exito)
+            {
+                return StatusCode(resultado.StatusCode, new { mensaje = resultado.Error });
+            }
+
+            return Ok(resultado.Data);
+        }
+
+        [Authorize(Roles = Roles.Admin)]
+        [HttpDelete("{id:int}")]
+        public async Task<IActionResult> DeletePostre(int id)
+        {
+            var resultado = await _postreService.EliminarAsync(id);
+            if (!resultado.Exito)
+            {
+                return StatusCode(resultado.StatusCode, new { mensaje = resultado.Error });
+            }
+
+            return NoContent();
         }
     }
 }
