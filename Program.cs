@@ -84,6 +84,8 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
+app.UseMiddleware<Pasteleria.Middlewares.ExceptionMiddleware>(); //Aplicamos el middleware que creamos para manejo global de excepciones
+
 app.UseCors("PermitirReact"); //Añadir/Cambiar Cors es un paso importante para poder conectar puertos distintos, es decir,
 //conectar nuestro Backend(ASP.NET) con nuestro Frontend(React)
 

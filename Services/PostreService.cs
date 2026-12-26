@@ -18,15 +18,16 @@ namespace Pasteleria.Services
         public async Task<IEnumerable<PostreResponseDTO>> ObtenerTodosAsync()
         {
             return await _context.Postres
-                .AsNoTracking()// Optimización nivel Mid-level para lecturas. le dice a Entity Framework que no necesita rastrear estos objetos en memoria para posibles actualizaciones, ahorrando recursos valiosos en consultas de solo lectura.
+                .AsNoTracking() // Desactiva el Change Tracker: optimización crítica para lecturas
+                .Include(p => p.Categorias) // Trae los datos de la tabla relacionada Categorias
                 .Select(p => new PostreResponseDTO
                 {
-                    // Mapea las propiedades de tu modelo Postres a tu DTO
-                    Id = p.IdPostre,
-                    Nombre = p.Postre,
-                    Precio = p.PrecioActual
-                }).ToListAsync();
-
+                    Id = p.IdPostre,                                   // Mapeo IdPostre -> Id
+                    Nombre = p.Postre,                                 // Mapeo Postre -> Nombre
+                    Precio = p.PrecioActual,                           // Mapeo PrecioActual -> Precio
+                    CategoriaNombre = p.Categorias != null ? p.Categorias.NombreCategoria : "General"
+                })
+                .ToListAsync();
         }
     }
 }
