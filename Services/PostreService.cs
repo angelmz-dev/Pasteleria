@@ -20,28 +20,65 @@ namespace Pasteleria.Services
         {
             return await _context.Postres
                 .AsNoTracking()
+                .Where(p => p.Activo)
                 .OrderBy(p => p.Postre)
                 .Select(p => new PostreResponseDTO
                 {
                     Id = p.IdPostre,
                     Nombre = p.Postre,
+                    Descripcion = p.Descripcion,
                     Precio = p.PrecioActual,
+                    ImagenUrl = p.ImagenUrl,
+                    EsPersonalizable = p.EsPersonalizable,
+                    Activo = p.Activo,
                     IdCategoria = p.IdCategoria,
                     CategoriaNombre = p.Categorias != null ? p.Categorias.NombreCategoria : "General"
                 })
                 .ToListAsync();
         }
 
-        public async Task<PostreResponseDTO?> ObtenerPorIdAsync(int id)
+        public async Task<IEnumerable<PostreResponseDTO>> ObtenerTodosAdminAsync()
         {
             return await _context.Postres
                 .AsNoTracking()
-                .Where(p => p.IdPostre == id)
+                .OrderByDescending(p => p.Activo)
+                .ThenBy(p => p.Postre)
                 .Select(p => new PostreResponseDTO
                 {
                     Id = p.IdPostre,
                     Nombre = p.Postre,
+                    Descripcion = p.Descripcion,
                     Precio = p.PrecioActual,
+                    ImagenUrl = p.ImagenUrl,
+                    EsPersonalizable = p.EsPersonalizable,
+                    Activo = p.Activo,
+                    IdCategoria = p.IdCategoria,
+                    CategoriaNombre = p.Categorias != null ? p.Categorias.NombreCategoria : "General"
+                })
+                .ToListAsync();
+        }
+
+        public async Task<PostreResponseDTO?> ObtenerPorIdAsync(int id, bool incluirInactivos = false)
+        {
+            var query = _context.Postres
+                .AsNoTracking()
+                .Where(p => p.IdPostre == id);
+
+            if (!incluirInactivos)
+            {
+                query = query.Where(p => p.Activo);
+            }
+
+            return await query
+                .Select(p => new PostreResponseDTO
+                {
+                    Id = p.IdPostre,
+                    Nombre = p.Postre,
+                    Descripcion = p.Descripcion,
+                    Precio = p.PrecioActual,
+                    ImagenUrl = p.ImagenUrl,
+                    EsPersonalizable = p.EsPersonalizable,
+                    Activo = p.Activo,
                     IdCategoria = p.IdCategoria,
                     CategoriaNombre = p.Categorias != null ? p.Categorias.NombreCategoria : "General"
                 })
@@ -72,22 +109,18 @@ namespace Pasteleria.Services
             var nuevoPostre = new Postres
             {
                 Postre = nombreNormalizado,
+                Descripcion = NormalizarTextoOpcional(dto.Descripcion),
                 PrecioActual = dto.Precio,
+                ImagenUrl = NormalizarTextoOpcional(dto.ImagenUrl),
+                EsPersonalizable = dto.EsPersonalizable,
+                Activo = dto.Activo,
                 IdCategoria = dto.IdCategoria
             };
 
             _context.Postres.Add(nuevoPostre);
             await _context.SaveChangesAsync();
 
-            var response = new PostreResponseDTO
-            {
-                Id = nuevoPostre.IdPostre,
-                Nombre = nuevoPostre.Postre,
-                Precio = nuevoPostre.PrecioActual,
-                IdCategoria = nuevoPostre.IdCategoria,
-                CategoriaNombre = categoria.NombreCategoria
-            };
-
+            var response = MapearAResponse(nuevoPostre, categoria.NombreCategoria);
             return ServiceResult<PostreResponseDTO>.Created(response);
         }
 
@@ -121,21 +154,37 @@ namespace Pasteleria.Services
             }
 
             postre.Postre = nombreNormalizado;
+            postre.Descripcion = NormalizarTextoOpcional(dto.Descripcion);
             postre.PrecioActual = dto.Precio;
+            postre.ImagenUrl = NormalizarTextoOpcional(dto.ImagenUrl);
+            postre.EsPersonalizable = dto.EsPersonalizable;
+            postre.Activo = dto.Activo;
             postre.IdCategoria = dto.IdCategoria;
 
             await _context.SaveChangesAsync();
 
-            var response = new PostreResponseDTO
-            {
-                Id = postre.IdPostre,
-                Nombre = postre.Postre,
-                Precio = postre.PrecioActual,
-                IdCategoria = postre.IdCategoria,
-                CategoriaNombre = categoria.NombreCategoria
-            };
-
+            var response = MapearAResponse(postre, categoria.NombreCategoria);
             return ServiceResult<PostreResponseDTO>.Ok(response);
+        }
+
+        public async Task<ServiceResult<PostreResponseDTO>> CambiarEstadoAsync(int id, bool activo)
+        {
+            var postre = await _context.Postres
+                .Include(p => p.Categorias)
+                .FirstOrDefaultAsync(p => p.IdPostre == id);
+
+            if (postre == null)
+            {
+                return ServiceResult<PostreResponseDTO>.Fail(
+                    StatusCodes.Status404NotFound,
+                    $"No se encontró el postre con ID {id}.");
+            }
+
+            postre.Activo = activo;
+            await _context.SaveChangesAsync();
+
+            var categoriaNombre = postre.Categorias?.NombreCategoria ?? "General";
+            return ServiceResult<PostreResponseDTO>.Ok(MapearAResponse(postre, categoriaNombre));
         }
 
         public async Task<ServiceResult> EliminarAsync(int id)
@@ -161,5 +210,22 @@ namespace Pasteleria.Services
 
             return ServiceResult.Ok(StatusCodes.Status204NoContent);
         }
+
+        private static string? NormalizarTextoOpcional(string? valor) =>
+            string.IsNullOrWhiteSpace(valor) ? null : valor.Trim();
+
+        private static PostreResponseDTO MapearAResponse(Postres postre, string categoriaNombre) =>
+            new()
+            {
+                Id = postre.IdPostre,
+                Nombre = postre.Postre,
+                Descripcion = postre.Descripcion,
+                Precio = postre.PrecioActual,
+                ImagenUrl = postre.ImagenUrl,
+                EsPersonalizable = postre.EsPersonalizable,
+                Activo = postre.Activo,
+                IdCategoria = postre.IdCategoria,
+                CategoriaNombre = categoriaNombre
+            };
     }
 }

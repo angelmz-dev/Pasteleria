@@ -74,6 +74,11 @@ namespace Pasteleria.Controllers
                     return NotFound(new { mensaje = $"El postre con ID {item.IdPostre} ya no existe." });
                 }
 
+                if (!postreDb.Activo)
+                {
+                    return BadRequest(new { mensaje = $"El postre '{postreDb.Postre}' no está disponible actualmente." });
+                }
+
                 totalReal += postreDb.PrecioActual * item.Cantidad;
 
                 detallesNuevos.Add(new Detalles

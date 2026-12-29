@@ -25,11 +25,20 @@ namespace Pasteleria.Controllers
             return Ok(postres);
         }
 
+        [Authorize(Roles = Roles.Admin)]
+        [HttpGet("admin")]
+        public async Task<ActionResult<IEnumerable<PostreResponseDTO>>> GetPostresAdmin()
+        {
+            var postres = await _postreService.ObtenerTodosAdminAsync();
+            return Ok(postres);
+        }
+
         [HttpGet("{id:int}")]
         [AllowAnonymous]
         public async Task<ActionResult<PostreResponseDTO>> GetPostrePorId(int id)
         {
-            var postre = await _postreService.ObtenerPorIdAsync(id);
+            bool esAdmin = User.IsInRole(Roles.Admin);
+            var postre = await _postreService.ObtenerPorIdAsync(id, incluirInactivos: esAdmin);
             if (postre == null)
             {
                 return NotFound(new { mensaje = $"No se encontró el postre con ID {id}." });
@@ -56,6 +65,19 @@ namespace Pasteleria.Controllers
         public async Task<ActionResult<PostreResponseDTO>> PutPostre(int id, [FromBody] PostreRequestDTO postreActualizado)
         {
             var resultado = await _postreService.ActualizarAsync(id, postreActualizado);
+            if (!resultado.Exito)
+            {
+                return StatusCode(resultado.StatusCode, new { mensaje = resultado.Error });
+            }
+
+            return Ok(resultado.Data);
+        }
+
+        [Authorize(Roles = Roles.Admin)]
+        [HttpPatch("{id:int}/estado")]
+        public async Task<ActionResult<PostreResponseDTO>> PatchEstadoPostre(int id, [FromBody] CambiarEstadoPostreDTO dto)
+        {
+            var resultado = await _postreService.CambiarEstadoAsync(id, dto.Activo);
             if (!resultado.Exito)
             {
                 return StatusCode(resultado.StatusCode, new { mensaje = resultado.Error });
