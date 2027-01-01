@@ -205,6 +205,14 @@ namespace Pasteleria.Services
                     "No se puede eliminar el postre porque tiene ventas históricas asociadas.");
             }
 
+            bool tienePedidos = await _context.DetallesPedidos.AnyAsync(d => d.IdPostre == id);
+            if (tienePedidos)
+            {
+                return ServiceResult.Fail(
+                    StatusCodes.Status409Conflict,
+                    "No se puede eliminar el postre porque tiene pedidos históricos asociados.");
+            }
+
             _context.Postres.Remove(postre);
             await _context.SaveChangesAsync();
 
