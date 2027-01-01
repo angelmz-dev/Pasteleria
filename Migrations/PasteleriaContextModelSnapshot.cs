@@ -39,6 +39,40 @@ namespace Pasteleria.Migrations
                     b.ToTable("Categorias");
                 });
 
+            modelBuilder.Entity("Pasteleria.Models.DetallePedido", b =>
+                {
+                    b.Property<int>("IdDetallePedido")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("IdDetallePedido"));
+
+                    b.Property<int>("Cantidad")
+                        .HasColumnType("int");
+
+                    b.Property<int>("IdPedido")
+                        .HasColumnType("int");
+
+                    b.Property<int>("IdPostre")
+                        .HasColumnType("int");
+
+                    b.Property<string>("NotasPersonalizacion")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<decimal>("PrecioUnitario")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.HasKey("IdDetallePedido");
+
+                    b.HasIndex("IdPedido");
+
+                    b.HasIndex("IdPostre");
+
+                    b.ToTable("DetallesPedidos");
+                });
+
             modelBuilder.Entity("Pasteleria.Models.Detalles", b =>
                 {
                     b.Property<int>("IdDetalle")
@@ -66,6 +100,66 @@ namespace Pasteleria.Migrations
                     b.HasIndex("IdVenta");
 
                     b.ToTable("DetallesVentas");
+                });
+
+            modelBuilder.Entity("Pasteleria.Models.Pedido", b =>
+                {
+                    b.Property<int>("IdPedido")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("IdPedido"));
+
+                    b.Property<decimal>("Anticipo")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<string>("CanalOrigen")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<DateTime>("FechaCreacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("FechaEntrega")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("IdUsuario")
+                        .HasColumnType("int");
+
+                    b.Property<string>("NombreCliente")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<string>("Notas")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("TelefonoCliente")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<decimal>("Total")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.HasKey("IdPedido");
+
+                    b.HasIndex("Estado");
+
+                    b.HasIndex("FechaEntrega");
+
+                    b.HasIndex("IdUsuario");
+
+                    b.ToTable("Pedidos");
                 });
 
             modelBuilder.Entity("Pasteleria.Models.Postres", b =>
@@ -158,6 +252,25 @@ namespace Pasteleria.Migrations
                     b.ToTable("Ventas");
                 });
 
+            modelBuilder.Entity("Pasteleria.Models.DetallePedido", b =>
+                {
+                    b.HasOne("Pasteleria.Models.Pedido", "Pedido")
+                        .WithMany("Detalles")
+                        .HasForeignKey("IdPedido")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Pasteleria.Models.Postres", "Postre")
+                        .WithMany()
+                        .HasForeignKey("IdPostre")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Pedido");
+
+                    b.Navigation("Postre");
+                });
+
             modelBuilder.Entity("Pasteleria.Models.Detalles", b =>
                 {
                     b.HasOne("Pasteleria.Models.Postres", "Postres")
@@ -175,6 +288,16 @@ namespace Pasteleria.Migrations
                     b.Navigation("Postres");
 
                     b.Navigation("Ventas");
+                });
+
+            modelBuilder.Entity("Pasteleria.Models.Pedido", b =>
+                {
+                    b.HasOne("Pasteleria.Models.Usuarios", "Usuario")
+                        .WithMany()
+                        .HasForeignKey("IdUsuario")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Usuario");
                 });
 
             modelBuilder.Entity("Pasteleria.Models.Postres", b =>
@@ -202,6 +325,11 @@ namespace Pasteleria.Migrations
             modelBuilder.Entity("Pasteleria.Models.Categorias", b =>
                 {
                     b.Navigation("Postres");
+                });
+
+            modelBuilder.Entity("Pasteleria.Models.Pedido", b =>
+                {
+                    b.Navigation("Detalles");
                 });
 
             modelBuilder.Entity("Pasteleria.Models.Ventas", b =>

@@ -81,6 +81,7 @@ builder.Services.AddDbContext<PasteleriaContext>(opciones =>
 builder.Services.AddScoped<IPostreService, PostreService>();
 builder.Services.AddScoped<ICategoriaService, CategoriaService>();
 builder.Services.AddScoped<ITokenService, TokenService>();
+builder.Services.AddScoped<IPedidoService, PedidoService>();
 
 var app = builder.Build();
 
